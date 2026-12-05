@@ -1,0 +1,122 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  FRAUDGUARD AI - AWS Infrastructure Template (DynamoDB Tables, S3 Reports Bucket, and IAM Role)
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+
+Resources:
+  FraudGuardTransactionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "FraudGuardTransactions-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: transaction_id
+          AttributeType: S
+        - AttributeName: user_id_norm
+          AttributeType: S
+        - AttributeName: device_id_norm
+          AttributeType: S
+        - AttributeName: merchant_id_norm
+          AttributeType: S
+      KeySchema:
+        - AttributeName: transaction_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: user_id_index
+          KeySchema:
+            - AttributeName: user_id_norm
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: device_id_index
+          KeySchema:
+            - AttributeName: device_id_norm
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: merchant_id_index
+          KeySchema:
+            - AttributeName: merchant_id_norm
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  FraudGuardAlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "FraudGuardAlerts-${EnvironmentName}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alert_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: alert_id
+          KeyType: HASH
+
+  FraudGuardReportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "fraudguard-ai-reports-${AWS::AccountId}-${EnvironmentName}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  FraudGuardAppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "FraudGuardAppRole-${EnvironmentName}"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - tasks.apprunner.amazonaws.com
+                - ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: FraudGuardDataAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:DescribeTable
+                  - dynamodb:CreateTable
+                  - dynamodb:ListTables
+                Resource:
+                  - !GetAtt FraudGuardTransactionsTable.Arn
+                  - !Sub "${FraudGuardTransactionsTable.Arn}/index/*"
+                  - !GetAtt FraudGuardAlertsTable.Arn
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub "${FraudGuardReportsBucket.Arn}/*"
+
+Outputs:
+  TransactionsTableName:
+    Value: !Ref FraudGuardTransactionsTable
+  AlertsTableName:
+    Value: !Ref FraudGuardAlertsTable
+  ReportsBucketName:
+    Value: !Ref FraudGuardReportsBucket
+  AppRoleArn:
+    Value: !GetAtt FraudGuardAppRole.Arn

@@ -1,0 +1,23 @@
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    container_name: fraudguard-dynamodb
+    ports:
+      - "8001:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb"
+
+  fraudguard-app:
+    build: .
+    container_name: fraudguard-ai
+    ports:
+      - "8000:8000"
+    environment:
+      STORAGE_BACKEND: dynamodb
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: localdev
+      AWS_SECRET_ACCESS_KEY: localdev
+      DYNAMODB_ENDPOINT_URL: http://dynamodb-local:8000
+      DYNAMODB_TRANSACTIONS_TABLE: FraudGuardTransactions
+      DYNAMODB_ALERTS_TABLE: FraudGuardAlerts
+    depends_on:
+      - dynamodb-local
